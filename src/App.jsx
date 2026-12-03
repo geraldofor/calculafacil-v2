@@ -1022,6 +1022,23 @@ function ModuloReemissao({ user }) {
   }, [user]);
 
   const upd = (k,v) => setForm(f => ({...f,[k]:v}));
+
+  // Em OUTROS GDS, converte números digitados sem separador em valores monetários.
+  // Ex.: 125050 -> 1.250,50. Valores já formatados permanecem intactos.
+  const formatarValoresOutrosGds = (texto) => {
+    const campos = ["OLD BASE FARE", "NEW BASE FARE", "FARE BALANCE", "TAX BALANCE", "PENALTY"];
+    return texto.split("\n").map(linha => {
+      const campo = campos.find(nome => new RegExp("^\\s*" + nome.replace(/ /g, "\\s+") + "\\b", "i").test(linha));
+      if (!campo) return linha;
+      const match = linha.match(/^(.*?\\s)(-?\\d+)\\s*$/);
+      if (!match) return linha;
+      const digitos = match[2];
+      const centavos = Number(digitos);
+      if (!Number.isFinite(centavos)) return linha;
+      const valor = (centavos / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return match[1] + valor;
+    }).join("\n");
+  };
   const extractVal = (texto, pattern) => {
     const m = texto.match(pattern);
     if (!m || !m[1]) return 0;
@@ -1273,7 +1290,7 @@ function ModuloReemissao({ user }) {
             📋 Copiar Modelo de Preenchimento
           </button>
         </div>
-        <Textarea value={et} onChange={e=>setEt(e.target.value)} rows={7}
+        <Textarea value={et} onChange={e=>setEt(e.target.value)} onBlur={e=>{if(gds==="OUTROS GDS")setEt(formatarValoresOutrosGds(e.target.value));}} rows={7}
           placeholder={gds==="AMADEUS"?"Cole o conteúdo do resumo ET* aqui...\n\nExemplo:\nOLD BASE FARE       USD       795.00\nNEW BASE FARE       USD       795.00\nFARE BALANCE        BRL         0.00\nTAX BALANCE         BRL        24.00\nPENALTY             BRL       200.00\nTICKET DIFFERENCE   BRL       224.00\nTOTAL ADD COLL      BRL       224.00" : "Cole o resumo contendo as tarifas e taxas aqui...\n\nExemplo:\nOLD BASE FARE       USD       795.00\nNEW BASE FARE       USD       795.00\nFARE BALANCE        BRL         0.00\nTAX BALANCE         BRL        24.00\nPENALTY             BRL       200.00"} />
       </Card>
       <Card>
