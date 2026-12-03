@@ -1030,7 +1030,7 @@ function ModuloReemissao({ user }) {
     return texto.split("\n").map(linha => {
       const campo = campos.find(nome => new RegExp("^\\s*" + nome.replace(/ /g, "\\s+") + "\\b", "i").test(linha));
       if (!campo) return linha;
-      const match = linha.match(/^(.*?\\s)(-?\\d+)\\s*$/);
+      const match = linha.match(/^(.*?\s)(-?\d+)\s*$/);
       if (!match) return linha;
       const digitos = match[2];
       const centavos = Number(digitos);
