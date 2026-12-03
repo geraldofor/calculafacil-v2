@@ -1281,9 +1281,9 @@ function ModuloReemissao({ user }) {
           </label>
           <button 
             onClick={() => {
-              const template = `OLD BASE FARE       USD       0.00\nNEW BASE FARE       USD       0.00\nFARE BALANCE        BRL       0.00\nTAX BALANCE         BRL       0.00\nPENALTY             BRL       0.00`;
+              const template = `OLD BASE FARE       USD       \nNEW BASE FARE       USD       \nFARE BALANCE        BRL       \nTAX BALANCE         BRL       \nPENALTY             BRL       `;
               navigator.clipboard.writeText(template);
-              alert("Modelo de texto copiado! Basta colar na caixa de texto abaixo e preencher com seus valores.");
+              alert("Modelo copiado! Preencha cada linha somente com números, sem ponto ou vírgula. Ex.: 125050 = R$ 1.250,50. A formatação ocorre ao sair do campo.");
             }}
             className="text-[11px] text-blue-600 hover:text-blue-800 font-bold flex items-center gap-1 bg-blue-50 hover:bg-blue-100 px-2 py-1 rounded border border-blue-200/60 transition-all cursor-pointer"
           >
