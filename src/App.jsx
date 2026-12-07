@@ -321,7 +321,7 @@ function AuthPage({ mode="login", onAuth, onSwitch, onBack }) {
         }
         onAuth({
           id: data.user.id, name: profile?.full_name || form.email.split("@")[0],
-          email: data.user.email, role: profile?.role || "user",
+          email: data.user.email, role: data.user.email?.trim().toLowerCase() === ADMIN_EMAIL ? "admin" : (profile?.role || "user"),
           plan: profile?.plan || "trial", trialDays: trialDaysLeft,
           company: profile?.company, seats: profile?.seats || 1,
           blocked: profile?.blocked || false,
@@ -2629,7 +2629,7 @@ export default function App() {
           id: session.user.id,
           name: profile?.full_name || session.user.email.split("@")[0],
           email: session.user.email,
-          role: profile?.role || "user",
+          role: session.user.email?.trim().toLowerCase() === ADMIN_EMAIL ? "admin" : (profile?.role || "user"),
           plan: profile?.plan || "trial",
           trialDays: trialDaysLeft,
           company: profile?.company,
