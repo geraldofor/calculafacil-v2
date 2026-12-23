@@ -531,10 +531,15 @@ function ModuloTarifas() {
     return families;
   };
 
-  // 3. Tradução IATA e regras de Bagagem por Cabine (BK) + Franquia (BG)
-  const translateBaggage = (bg, bk) => {
+  // 3. Tradução IATA e regras de Bagagem por Família/Cabine (BK) + Franquia (BG)
+  // A família tarifária manda no peso: executiva/business (BIZSTAND, BIZFLEX,
+  // EXECUTIVE, TOPEXE...) = 32kg por mala, mesmo em classe promocional (ex.: O
+  // da Air France). Econômica/premium (STANDARD, CLASSIC, PLUS, FLEX, BASIC,
+  // DISCOUNT, PREMSTAND, PREMFLEX...) = 23kg. A quantidade vem do BG do TST.
+  const translateBaggage = (bg, bk, family = '') => {
     const normBg = bg.trim().toUpperCase();
     const normBk = bk.trim().toUpperCase();
+    const normFamily = (family || '').trim().toUpperCase();
 
     if (normBg === '0P' || normBg === 'NOBAG' || normBg === 'NIL') {
       return 'Sem bagagem despachada';
@@ -543,10 +548,11 @@ function ModuloTarifas() {
     const match = normBg.match(/^(\d+)\s*(P|PC)?$/);
     if (match) {
       const qty = parseInt(match[1]);
-      const isExecOrFirst = ['F', 'A', 'J', 'C', 'D', 'I', 'Z'].includes(normBk);
+      const isBusinessFamily = /BIZ|EXEC|TOPEXE|BUSINESS/.test(normFamily) && !/PREM/.test(normFamily);
+      const isExecOrFirst = ['F', 'A', 'P', 'J', 'C', 'D', 'I', 'Z', 'O'].includes(normBk);
 
       let weight = '23kg';
-      if (isExecOrFirst) {
+      if (normFamily ? isBusinessFamily : isExecOrFirst) {
         weight = '32kg';
       }
 
@@ -615,15 +621,18 @@ function ModuloTarifas() {
       if(!exchangeRate&&tUSD>0&&tBRL>0)exchangeRate=tBRL/tUSD;
       
       // O TST pode usar o código da cidade onde a reserva usa o aeroporto.
-      const cityByAirport = { CDG: "PAR", ORY: "PAR", FCO: "ROM", CIA: "ROM", MXP: "MIL", LIN: "MIL", BGY: "MIL" };
+      const cityByAirport = { CDG: "PAR", ORY: "PAR", FCO: "ROM", CIA: "ROM", MXP: "MIL", LIN: "MIL", BGY: "MIL", GRU: "SAO", CGH: "SAO", VCP: "SAO", GIG: "RIO", SDU: "RIO" };
       const sameAirport = (airport, routeCode) =>
         airport === routeCode || cityByAirport[airport] === routeCode || cityByAirport[routeCode] === airport;
       const reservationSegments = [];
-      const flightLines = raw.matchAll(/^[ \t]*\d+[ \t]+([A-Z0-9]{2})[ \t]*(\d{1,4})[ \t]+([A-Z])[ \t]+(\d{2}[A-Z]{3})[ \t]+(?:[1-7][ \t]+)?([A-Z]{3})[ \t]*([A-Z]{3})[ \t]+[A-Z]{2}\d+[ \t]+[^\r\n]*\b((?:[01]\d|2[0-3])[0-5]\d)[ \t]+((?:[01]\d|2[0-3])[0-5]\d)([+-]\d+)?(?=[ \t]*(?:\*|[A-Z][A-Z0-9/*-]*(?:[ \t]|$)|$))/gm);
-      for (const [, al, flightNum, bk, date, origin, dest, time, arrival, dayOffset] of flightLines) {
+      // Linhas da reserva: saída e chegada, com data de chegada opcional após o
+      // horário de chegada (ex.: "1440 0655 09APR") ou offset (+1).
+      const flightLines = raw.matchAll(/^[ \t]*\d+[ \t]+([A-Z0-9]{2})[ \t]*(\d{1,4})[ \t]+([A-Z])[ \t]+(\d{2}[A-Z]{3})[ \t]+(?:[1-7]\*?[ \t]*)?([A-Z]{3})[ \t]*([A-Z]{3})[ \t]+[A-Z]{2}\d+[ \t]+[^\r\n]*?\b((?:[01]\d|2[0-3])[0-5]\d)[ \t]+((?:[01]\d|2[0-3])[0-5]\d)(?:[ \t]+(\d{2}[A-Z]{3}))?([+-]\d+)?(?=[ \t]*(?:\*|[A-Z][A-Z0-9/*-]*(?:[ \t]|$)|$))/gm);
+      for (const [, al, flightNum, bk, date, origin, dest, time, arrival, arrivalDate, dayOffset] of flightLines) {
         reservationSegments.push({
           al, flightNum, bk, date, origin, dest,
-          time, arrival, dayOffset
+          time, arrival,
+          dayOffset: dayOffset || (arrivalDate && arrivalDate !== date ? '+1' : undefined)
         });
       }
       const formatTime = time => `${time.slice(0, 2)}:${time.slice(2)}`;
@@ -632,12 +641,23 @@ function ModuloTarifas() {
       const segments = fareSegments.length ? fareSegments : reservationSegments;
       if (segments.length > 0) {
         const families = parseFareFamilies(raw);
-        const uniqueBags = [...new Set(fareSegments.map(s => translateBaggage(s.bg, s.bk)))];
+        // Família de cada trecho do TST: as chaves são os números dos segmentos
+        // no PNR; trecho terrestre (surface) consome um número entre os voos.
+        const segmentFamilies = [];
+        let pnrIndex = 1;
+        fareSegments.forEach((s, idx) => {
+          segmentFamilies.push(families[pnrIndex] || '');
+          pnrIndex += 1;
+          const next = fareSegments[idx + 1];
+          if (next && s.dest !== next.origin) pnrIndex += 1;
+        });
+        const bagBySegment = fareSegments.map((s, idx) => translateBaggage(s.bg, s.bk, segmentFamilies[idx]));
+        const uniqueBags = [...new Set(bagBySegment)];
         let bagStr = '';
         if (uniqueBags.length === 1) {
           bagStr = uniqueBags[0];
         } else if (uniqueBags.length > 1) {
-          bagStr = fareSegments.map(s => `${s.origin}/${s.dest}: ${translateBaggage(s.bg, s.bk)}`).join(' | ');
+          bagStr = fareSegments.map((s, idx) => `${s.origin}/${s.dest}: ${bagBySegment[idx]}`).join(' | ');
         }
 
         // Determina Cabines/Famílias Tarifárias combinadas ou únicas
@@ -762,9 +782,12 @@ function ModuloTarifas() {
       totalBRL=tBRL+taxas;
       comMarkup=true;
     }
-    const ravVal=totalBRL*(parseFloat(rav)/100);
+    // RAV/comissão somente sobre a tarifa (com markup, quando houver), nunca sobre as taxas
+    // Arredonda em centavos para a soma das linhas do resumo fechar com o total
+    const round2=v=>Math.round(v*100)/100;
+    const ravVal=round2(tBRL*(parseFloat(rav)/100));
     const feeVal=parseFloat(fee)||0;
-    const totalFinal=totalBRL+ravVal+feeVal;
+    const totalFinal=round2(totalBRL)+ravVal+feeVal;
 
     setResultado({p,tUSD,tBRL,totalBRL,ravVal,feeVal,totalFinal,tUSDOriginal,tBRLOriginal,totalBRLOriginal,comMarkup});
   };
